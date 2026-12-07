@@ -198,7 +198,7 @@ section[id], footer[id] { scroll-margin-top: 132px; }
 /* Пункты меню — отдельные кнопки на всю ширину панели */
 .menu-nav { display: grid; }
 
-/* Стили только для самих пунктов, чтобы не затронуть чипы категорий внутри */
+/* Стили только для самих пунктов, чтобы не затронуть чипы жанров внутри */
 .menu-nav > button {
   display: flex;
   align-items: center;
@@ -207,8 +207,10 @@ section[id], footer[id] { scroll-margin-top: 132px; }
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
   font-family: var(--font-serif);
-  font-size: 1.2rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
   text-align: left;
+  text-transform: uppercase;
   transition: color 0.2s var(--ease);
 }
 
@@ -219,7 +221,7 @@ section[id], footer[id] { scroll-margin-top: 132px; }
 .menu-nav > button svg { flex: none; width: 15px; height: 15px; color: var(--muted); transition: transform 0.2s var(--ease); }
 .menu-nav > button[aria-expanded="true"] svg { transform: rotate(180deg); }
 
-/* Список жанров скрыт по умолчанию и открывается кнопкой «Категории» */
+/* Список жанров скрыт по умолчанию и открывается кнопкой «Рубрики» */
 .menu-nav__group { display: none; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .menu-nav__group.is-open { display: block; }
 .menu-chips { display: flex; flex-wrap: wrap; gap: 8px; }

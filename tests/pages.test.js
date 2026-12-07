@@ -82,16 +82,32 @@ test('мобильная: поиск в шапке, панели поиска н
   assert.ok(!html.includes('data-open-panel="search"'), 'осталась иконка поиска');
 });
 
-test('мобильная: бургер-меню с жанрами и сортировкой в фильтрах', () => {
+test('мобильная: бургер-меню с разделами и жанрами, сортировка в фильтрах', () => {
   const html = pageHtml('mobile.html');
   assert.ok(html.includes('data-open-panel="menu"'), 'нет кнопки меню');
   assert.ok(html.includes('aria-controls="mobile-menu"'), 'бургер не связан с панелью меню');
   assert.ok(html.includes('id="mobile-menu"'), 'у панели меню нет id');
   assert.match(html, /data-open-panel="menu"[\s\S]{0,120}aria-expanded="false"/, 'у бургера нет стартового aria-expanded="false"');
   assert.ok(html.includes('data-panel="menu"'), 'нет панели меню');
-  assert.ok(html.includes('data-menu-categories'), 'нет кнопки «Категории»');
+  assert.ok(html.includes('data-menu-categories'), 'нет кнопки «Рубрики»');
   assert.ok(html.includes('aria-controls="menu-categories"'), 'нет связи кнопки и списка');
   assert.ok(html.includes('id="menu-categories"'), 'нет списка жанров');
+
+  // Пункты меню: пять заглушек и «Рубрики» с жанрами
+  const menuStart = html.indexOf('id="mobile-menu"');
+  const menu = html.slice(menuStart, html.indexOf('</aside>', menuStart));
+  ['Новинки', 'Рубрики', 'Авторы', 'Уценённые книги', 'Скупка', 'Вход'].forEach((label) => {
+    assert.ok(menu.includes(label), 'в меню нет пункта «' + label + '»');
+  });
+  assert.ok(!menu.includes('Бэстселлеры'), 'остался старый пункт «Бэстселлеры»');
+  assert.ok(!menu.includes('Новые книги'), 'остался старый пункт «Новые книги»');
+  assert.ok(!menu.includes('href='), 'пункты меню пока пустые — ссылок быть не должно');
+  assert.strictEqual(
+    (menu.match(/data-category="[^"]*"/g) || []).length,
+    7,
+    'в «Рубриках» должно быть 7 жанров'
+  );
+
   assert.ok(!html.includes('toolbar__sort'), 'сортировка всё ещё в тулбаре');
 
   // Жанры (data-category) должны быть только внутри панели меню

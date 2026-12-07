@@ -1,6 +1,6 @@
 /* ============================================================
    Автотесты меню и панелей: node --test tests/
-   Мобильное меню (аккордеон «Категории»), открытие/закрытие панелей,
+   Мобильное меню (аккордеон «Рубрики»), открытие/закрытие панелей,
    Escape, блокировка прокрутки — всё из assets/js/shop.js.
    ============================================================ */
 
@@ -26,7 +26,7 @@ function createMenuEnv() {
   return { env, panel, overlay, categoryList };
 }
 
-test('меню: кнопка «Категории» раскрывает и сворачивает список жанров', () => {
+test('меню: кнопка «Рубрики» раскрывает и сворачивает список жанров', () => {
   const { env, categoryList } = createMenuEnv();
   const button = makeElement({ attrs: { 'aria-controls': 'menu-categories' } });
   button.closest = (sel) => (sel === '[data-menu-categories]' ? button : null);

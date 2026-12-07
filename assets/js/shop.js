@@ -611,7 +611,7 @@
     if (!silent) restoreFocus();
   }
 
-  // Раскрывает и скрывает список жанров в меню по кнопке «Категории»
+  // Раскрывает и скрывает список жанров в меню по кнопке «Рубрики»
   function toggleMenuCategories(button) {
     var list = document.getElementById(button.getAttribute('aria-controls'));
     if (!list) return;
