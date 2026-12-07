@@ -88,6 +88,22 @@ test('бейджи: неизвестные id из localStorage не счита�
   assert.ok(env.nodes['[data-cart-body]'][0].innerHTML.includes('Евгений Онегин'));
 });
 
+test('карточка: aria-label кнопки корзины соответствует состоянию', () => {
+  // Книга уже в корзине на момент загрузки страницы
+  const env = createShopEnv({}, { [CART_KEY]: JSON.stringify(['onegin']) });
+  const html = env.nodes['[data-catalog]'][0].innerHTML;
+
+  assert.ok(
+    html.includes('data-add="onegin" aria-label="Убрать из корзины: Евгений Онегин"'),
+    'для книги в корзине подпись должна предлагать убрать, а не добавить'
+  );
+  assert.match(
+    html,
+    /data-add="ahmatova" aria-label="Добавить в корзину: /,
+    'для книги не в корзине подпись должна предлагать добавить'
+  );
+});
+
 test('избранное: добавление, бейдж и сохранение', () => {
   const env = createShopEnv();
   env.click(clickTarget('[data-fav]', { fav: 'ahmatova' }));
@@ -171,5 +187,30 @@ test('уведомления: исчезают по таймеру', () => {
 
   env.timers.flush();
   assert.strictEqual(stack.children.length, 0, 'уведомление не исчезло');
+});
+
+
+test('доступность: счётчик в бейдже озвучивается через aria-label', () => {
+  // Кнопки бара: у них есть бейдж-число, но aria-label в разметке его перекрывает,
+  // поэтому renderBadges() обязана переписать подпись с количеством.
+  const cartButton = makeElement({ attrs: { 'aria-label': 'Корзина' } });
+  const favButton = makeElement({ attrs: { 'aria-label': 'Избранные' } });
+  const env = createShopEnv({
+    '[data-open-panel="cart"]': [cartButton],
+    '[data-open-panel="favorites"]': [favButton],
+  });
+
+  assert.strictEqual(cartButton.attrs['aria-label'], 'Корзина: пусто');
+  assert.strictEqual(favButton.attrs['aria-label'], 'Избранные: пусто');
+
+  env.click(clickTarget('[data-add]', { add: 'onegin' }));
+  assert.strictEqual(cartButton.attrs['aria-label'], 'Корзина: 1 книга', 'счётчик корзины не озвучен');
+
+  env.click(clickTarget('[data-fav]', { fav: 'blok' }));
+  assert.strictEqual(favButton.attrs['aria-label'], 'Избранные: 1 книга', 'счётчик избранного не озвучен');
+
+  // Склонение проверяем на двух книгах: «книги», а не «книг»
+  env.click(clickTarget('[data-add]', { add: 'blok' }));
+  assert.strictEqual(cartButton.attrs['aria-label'], 'Корзина: 2 книги', 'неверное склонение в подписи');
 });
 

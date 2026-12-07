@@ -257,7 +257,8 @@
               (book.oldPrice ? '<span class="price--old">' + money(book.oldPrice) + '</span>' : '') +
             '</p>' +
             '<button class="add-btn' + (added ? ' is-added' : '') + '" type="button" ' +
-              'data-add="' + esc(book.id) + '" aria-label="Добавить в корзину: ' + esc(book.title) + '">' +
+              'data-add="' + esc(book.id) + '" aria-label="' +
+              (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' +
               icons.bag + '<span class="add-btn__text">' + (added ? 'В корзине' : 'В корзину') + '</span>' +
             '</button>' +
           '</div>' +
@@ -291,6 +292,18 @@
     document.querySelectorAll('[data-fav-count]').forEach(function (node) {
       node.textContent = favsCount;
       node.dataset.empty = String(favsCount === 0);
+    });
+
+    // Число в бейдже скринридер не прочитает: aria-label кнопки перекрывает
+    // всё её содержимое. Поэтому подпись собираем заново — с количеством
+    // и правильным склонением (книга / книги / книг).
+    var cartLabel = 'Корзина: ' + (cartCount ? cartCount + ' ' + booksWord(cartCount) : 'пусто');
+    var favsLabel = 'Избранные: ' + (favsCount ? favsCount + ' ' + booksWord(favsCount) : 'пусто');
+    document.querySelectorAll('[data-open-panel="cart"]').forEach(function (node) {
+      node.setAttribute('aria-label', cartLabel);
+    });
+    document.querySelectorAll('[data-open-panel="favorites"]').forEach(function (node) {
+      node.setAttribute('aria-label', favsLabel);
     });
   }
 
@@ -329,7 +342,8 @@
           '<div class="cart-item__row">' +
             '<button class="cart-item__remove" type="button" data-remove-fav="' + esc(book.id) + '">Убрать</button>' +
             '<button class="add-btn' + (added ? ' is-added' : '') + '" type="button" ' +
-              'data-add="' + esc(book.id) + '" aria-label="Добавить в корзину: ' + esc(book.title) + '">' +
+              'data-add="' + esc(book.id) + '" aria-label="' +
+              (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' +
               icons.bag + '<span class="add-btn__text">' + (added ? 'В корзине' : 'В корзину') + '</span>' +
             '</button>' +
           '</div>' +
@@ -467,7 +481,8 @@
               (book.oldPrice ? ' <span class="price--old">' + money(book.oldPrice) + '</span>' : '') +
             '</p>' +
             '<button class="btn btn--primary' + (added ? ' is-added' : '') + '" type="button" ' +
-              'data-add="' + esc(book.id) + '">' + icons.bag +
+              'data-add="' + esc(book.id) + '" aria-label="' +
+              (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' + icons.bag +
               '<span data-add-label>' + (added ? 'В корзине' : 'В корзину') + '</span></button>' +
             '<button class="fav-btn" type="button" data-fav="' + esc(book.id) + '" ' +
               'aria-pressed="' + fav + '">' + icons.heart +
@@ -545,6 +560,17 @@
     state.lastFocus = null;
   }
 
+  // Обновляет aria-expanded у кнопок панелей (сейчас это бургер меню):
+  // атрибут есть только у раскрывающих элементов, диалогам корзины/избранного он не нужен
+  function syncPanelOpeners() {
+    document.querySelectorAll('[data-open-panel]').forEach(function (button) {
+      if (button.getAttribute('aria-expanded') === null) return;
+      var panel = document.querySelector('[data-panel="' + button.dataset.openPanel + '"]');
+      var open = Boolean(panel && panel.classList.contains('is-open'));
+      button.setAttribute('aria-expanded', String(open));
+    });
+  }
+
   function openPanel(name) {
     var panel = document.querySelector('[data-panel="' + name + '"]');
     if (!panel) return;
@@ -563,6 +589,7 @@
     var overlay = document.querySelector('[data-overlay]');
     if (overlay) overlay.classList.add('is-open');
     lockBody();
+    syncPanelOpeners();
 
     var target = panel.querySelector('.drawer__close') || panel.querySelector('input, button');
     if (target) {
@@ -580,6 +607,7 @@
     var overlay = document.querySelector('[data-overlay]');
     if (overlay) overlay.classList.remove('is-open');
     unlockBody();
+    syncPanelOpeners();
     if (!silent) restoreFocus();
   }
 

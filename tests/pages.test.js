@@ -85,6 +85,9 @@ test('мобильная: поиск в шапке, панели поиска н
 test('мобильная: бургер-меню с жанрами и сортировкой в фильтрах', () => {
   const html = pageHtml('mobile.html');
   assert.ok(html.includes('data-open-panel="menu"'), 'нет кнопки меню');
+  assert.ok(html.includes('aria-controls="mobile-menu"'), 'бургер не связан с панелью меню');
+  assert.ok(html.includes('id="mobile-menu"'), 'у панели меню нет id');
+  assert.match(html, /data-open-panel="menu"[\s\S]{0,120}aria-expanded="false"/, 'у бургера нет стартового aria-expanded="false"');
   assert.ok(html.includes('data-panel="menu"'), 'нет панели меню');
   assert.ok(html.includes('data-menu-categories'), 'нет кнопки «Категории»');
   assert.ok(html.includes('aria-controls="menu-categories"'), 'нет связи кнопки и списка');
@@ -145,5 +148,134 @@ test('якоря: у секций есть scroll-margin-top под закреп
   assert.ok(rule(base) !== null, 'base.css: нет базового scroll-margin-top');
   assert.ok(rule(desktop) >= 74, 'desktop.css: отступ меньше высоты шапки');
   assert.ok(rule(mobile) >= 118, 'mobile.css: отступ меньше высоты шапки');
+});
+
+test('мобильная: нижнее меню оживлено, в настольной его нет', () => {
+  const mobile = pageHtml('mobile.html');
+  const desktop = pageHtml('desktop.html');
+
+  // Бар целиком — отдельная навигация с подписью для скринридера
+  assert.match(mobile, /<nav class="tabbar" aria-label="[^"]+">/, 'нет нижнего меню в мобильной версии');
+
+  // «Главная» — переход на главную страницу мобильной версии, как у логотипа.
+  // aria-current сообщает скринридеру, что пункт ведёт на текущую страницу.
+  assert.ok(mobile.includes('<a class="tabbar__item" href="mobile.html" aria-current="page">'), '«Главная» должна вести на mobile.html и быть помечена aria-current');
+  assert.ok(!mobile.includes('href="#top"'), 'у «Главной» остался якорь #top вместо перехода на главную');
+  assert.ok(!mobile.includes('<body id="top">'), 'id="top" больше не нужен — якорь не используется');
+
+  // Избранные и корзина открывают уже существующие панели
+  assert.ok(mobile.includes('data-open-panel="favorites"'), '«Избранные» не открывают панель');
+  assert.ok(mobile.includes('data-open-panel="cart"'), '«Корзина» не открывает панель');
+
+  // Счётчики в баре обновляет renderBadges(): те же data-атрибуты, что были в шапке
+  assert.ok(mobile.includes('data-fav-count'), 'в баре нет счётчика избранного');
+  assert.ok(mobile.includes('data-cart-count'), 'в баре нет счётчика корзины');
+
+  // Подписи идут в порядке: Главная, Избранные, Корзина, Профиль
+  const labels = Array.from(mobile.matchAll(/class="tabbar__label">([^<]+)</g), (m) => m[1]);
+  assert.deepStrictEqual(labels, ['Главная', 'Избранные', 'Корзина', 'Профиль'], 'подписи кнопок не совпадают');
+
+  // «Профиль» пока заглушка: действий в баре ровно два — избранное и корзина
+  const barStart = mobile.indexOf('<nav class="tabbar"');
+  const bar = mobile.slice(barStart, mobile.indexOf('</nav>', barStart));
+  const actions = bar.match(/data-open-panel="/g) || [];
+  assert.strictEqual(actions.length, 2, 'действия должны быть только у «Избранные» и «Корзина»');
+
+  // В настольной версии нижнего меню быть не должно
+  assert.ok(!desktop.includes('class="tabbar"'), 'нижнее меню попало в настольную версию');
+});
+
+test('мобильная: нижнее меню не перекрывает контент и тосты', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  // Бар закреплён внизу и учитывает вырез экрана (iPhone)
+  assert.match(css, /\.tabbar\s*\{[^}]*position:\s*fixed/, 'tabbar: нет position: fixed');
+  assert.match(css, /\.tabbar\s*\{[^}]*bottom:\s*0/, 'tabbar: не прижат к низу');
+  assert.match(css, /\.tabbar\s*\{[^}]*env\(safe-area-inset-bottom\)/, 'tabbar: нет отступа под safe-area');
+
+  // Счётчик на кнопке: абсолютное позиционирование и скрытие нуля
+  assert.match(css, /\.tabbar__badge\s*\{[^}]*position:\s*absolute/, 'tabbar__badge: нет absolute');
+  assert.match(css, /\.tabbar__badge\[data-empty="true"\]\s*\{\s*display:\s*none/, 'tabbar__badge: нулевой счётчик не скрыт');
+
+  // Контент внизу страницы не должен уходить под бар
+  assert.match(css, /body\s*\{[^}]*padding-bottom:\s*calc\([^)]*safe-area-inset-bottom/, 'body: нет отступа под нижнее меню');
+
+  // Тосты поднимаются над баром, иначе их не видно
+  assert.match(css, /\.toast-stack\s*\{\s*bottom:\s*calc\(\d+px \+ env\(safe-area-inset-bottom\)\)/, 'toast-stack: тосты спрячутся под меню');
+});
+
+test('мобильная: в шапке остался только крупный бургер', () => {
+  const html = pageHtml('mobile.html');
+  const header = html.slice(html.indexOf('<header class="header"'), html.indexOf('</header>'));
+
+  // Кнопки избранного и корзины переехали в нижнее меню
+  assert.ok(!header.includes('data-open-panel="favorites"'), 'в шапке осталась кнопка избранного');
+  assert.ok(!header.includes('data-open-panel="cart"'), 'в шапке осталась кнопка корзины');
+
+  // Бургер на месте, с отдельным классом и связью с панелью
+  assert.match(header, /class="tool tool--burger"[^>]*data-open-panel="menu"/, 'нет крупного бургера');
+  assert.ok(header.includes('aria-controls="mobile-menu"'), 'бургер не связан с панелью меню');
+  assert.ok(header.includes('aria-expanded="false"'), 'у бургера нет стартового aria-expanded');
+
+  // Размер задаётся классами в mobile.css, а не инлайн-стилями
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+  assert.match(css, /\.tool--burger\s*\{[^}]*width:\s*4\dpx/, 'кнопка бургера не увеличена');
+  assert.match(css, /\.tool--burger\s*\{[^}]*height:\s*4\dpx/, 'высота бургера не увеличена');
+  assert.match(css, /\.tool--burger svg\s*\{\s*width:\s*2\dpx/, 'иконка бургера не увеличена');
+});
+
+test('мобильная: корзина и избранное на весь экран, нижний бар поверх них', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+  const base = fs.readFileSync(path.join(ROOT, 'assets/css/base.css'), 'utf8');
+
+  // Шторки корзины и избранного занимают экран целиком, без скруглений снизу
+  assert.match(css, /\.drawer\[data-panel="cart"\],\s*\.drawer\[data-panel="favorites"\]\s*\{[^}]*height:\s*100%/, 'шторки не растянуты на весь экран');
+  assert.match(css, /\.drawer\[data-panel="cart"\],\s*\.drawer\[data-panel="favorites"\]\s*\{[^}]*max-height:\s*none/, 'ограничение 90vh не снято');
+  assert.match(css, /\.drawer\[data-panel="cart"\],\s*\.drawer\[data-panel="favorites"\]\s*\{[^}]*border-radius:\s*0/, 'у полноэкранной шторки остались скругления');
+
+  // Бар выше шторок (70) и оверлея (60): его видно и им можно пользоваться
+  const tabbarZ = Number((css.match(/\.tabbar\s*\{[^}]*z-index:\s*(\d+)/) || [])[1]);
+  const drawerZ = Number((base.match(/\.drawer\s*\{[^}]*z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(tabbarZ > drawerZ, 'бар должен быть выше шторок: ' + tabbarZ + ' vs ' + drawerZ);
+
+  // Кнопки внизу шторки не прячутся под бар
+  assert.match(
+    css,
+    /\.drawer\[data-panel="cart"\] \.drawer__foot,\s*\.drawer\[data-panel="favorites"\] \.drawer__foot\s*\{[^}]*calc\(6\dpx \+ env\(safe-area-inset-bottom\)\)/,
+    'кнопки шторки спрячутся под нижним баром'
+  );
+});
+
+test('мобильная: нет мёртвого CSS после переезда кнопок в нижнее меню', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+  const html = pageHtml('mobile.html');
+
+  // В мобильной разметке бейджей шапки больше нет — правило .tool__badge не работает
+  assert.strictEqual(html.split('class="tool__badge"').length - 1, 0, 'в мобильной разметке остался tool__badge');
+  assert.ok(!css.includes('.tool__badge'), 'в mobile.css осталось мёртвое правило .tool__badge');
+});
+
+test('мобильная: safe-area не дублируется, фокус в баре не обрезается', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  // Запас под бар уже даёт body: подвал не добавляет safe-area второй раз
+  const footer = (css.match(/\.footer\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(footer, 'нет правила .footer');
+  assert.ok(!footer.includes('safe-area-inset-bottom'), '.footer: safe-area учтён второй раз');
+
+  // Иначе кольцо фокуса уходит за нижнюю границу экрана и обрезается
+  assert.match(css, /\.tabbar__item:focus-visible\s*\{\s*outline-offset:\s*-?\d+px/, 'фокус-кольцо в баре может обрезаться');
+});
+
+test('обе версии: каждая кнопка панели связана с существующей панелью', () => {
+  // Ловит расхождение разметки: кнопка с data-open-panel="X" без [data-panel="X"]
+  // в браузере «молчит», хотя обработчик в shop.js исправен
+  for (const page of ['desktop.html', 'mobile.html']) {
+    const html = pageHtml(page);
+    const openers = new Set(Array.from(html.matchAll(/data-open-panel="([^"]+)"/g), (m) => m[1]));
+    const panels = new Set(Array.from(html.matchAll(/data-panel="([^"]+)"/g), (m) => m[1]));
+    const orphans = [...openers].filter((name) => !panels.has(name));
+    assert.deepStrictEqual(orphans, [], page + ': кнопки без панелей: ' + orphans.join(', '));
+  }
 });
 
