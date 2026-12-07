@@ -37,6 +37,21 @@ function createCatalogEnv(extraNodes = {}, options = {}) {
   return createSandbox({ nodes, ...options });
 }
 
+test('карточка: есть автор, название, цена и кнопка «Купить»', () => {
+  // Порядок блоков под фото задаётся CSS (см. tests/pages.test.js),
+  // здесь проверяем, что нужные блоки и подпись вообще есть в разметке
+  const env = createCatalogEnv();
+  const html = env.nodes['[data-catalog]'][0].innerHTML;
+  const card = html.slice(html.indexOf('<article class="book-card"'), html.indexOf('</article>') + 10);
+
+  ['book-card__author', 'book-card__title', 'class="price"', 'class="add-btn'].forEach((needle) => {
+    assert.ok(card.includes(needle), 'в карточке нет блока ' + needle);
+  });
+
+  assert.ok(card.includes('>Купить<'), 'у кнопки нет подписи «Купить»');
+  assert.ok(!card.includes('В корзину'), 'у кнопки осталась старая подпись «В корзину»');
+});
+
 test('каталог: при загрузке рендерятся все книги и счётчик', () => {
   const env = createCatalogEnv();
   assert.strictEqual(renderedIds(env).length, DATA.books.length);

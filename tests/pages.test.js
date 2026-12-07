@@ -283,6 +283,70 @@ test('мобильная: safe-area не дублируется, фокус в �
   assert.match(css, /\.tabbar__item:focus-visible\s*\{\s*outline-offset:\s*-?\d+px/, 'фокус-кольцо в баре может обрезаться');
 });
 
+test('мобильная: каталог по две книги в строку', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  // Базовая сетка (телефон) — ровно две колонки
+  const baseGrid = (css.match(/\.grid\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(baseGrid, 'нет правила .grid');
+  assert.match(baseGrid, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, 'сетка каталога не в две колонки');
+  assert.ok(!/\.grid\s*\{[^}]*repeat\(1,/.test(css), 'сетка схлопывается в одну колонку');
+
+  // Карточка на телефоне вертикальная: обложка сверху, текст под ней
+  const baseCard = (css.match(/\.book-card\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(baseCard, 'нет правила .book-card');
+  assert.match(baseCard, /flex-direction:\s*column/, 'карточка не вертикальная');
+  assert.ok(!baseCard.includes('96px'), 'в базовой карточке осталась обложка 96px');
+
+  // От 640px карточка снова горизонтальная (обложка слева), сетка та же — две колонки
+  const wide = css.slice(css.indexOf('@media (min-width: 640px)'));
+  assert.ok(wide, 'нет медиазапроса для широких экранов');
+  const wideCard = (wide.match(/\.book-card\s*\{[^}]*\}/) || [''])[0];
+  assert.match(wideCard, /grid-template-columns:\s*96px minmax\(0,\s*1fr\)/, 'на широком экране карточка не горизонтальная');
+  assert.match(wide, /\.grid\s*\{[^}]*gap:/, 'на широком экране потеряна сетка');
+});
+
+test('мобильная: под фото цена, название, автор, затем кнопка «Купить»', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  // Цену поднимаем над названием: низ карточки «распакован», порядок задаёт order
+  const baseFoot = (css.match(/\.book-card__foot\s*\{[^}]*\}/) || [''])[0];
+  assert.match(baseFoot, /display:\s*contents/, 'цена останется под названием: нужен display: contents');
+
+  const orderOf = (selector) => {
+    const rule = (css.match(new RegExp('\\.' + selector + '\\s*\\{[^}]*\\}')) || [''])[0];
+    const match = rule.match(/order:\s*(\d+)/);
+    return match ? Number(match[1]) : null;
+  };
+  assert.deepStrictEqual(
+    [
+      orderOf('book-card__price-box'),
+      orderOf('book-card__title'),
+      orderOf('book-card__author'),
+      orderOf('book-card__meta'),
+      orderOf('add-btn'),
+    ],
+    [1, 2, 3, 4, 5],
+    'порядок под фото должен быть: цена → название → автор → год/сохранность → кнопка'
+  );
+
+  // Кнопка — последняя, на всю ширину карточки
+  const baseBtn = (css.match(/\.add-btn\s*\{[^}]*\}/) || [''])[0];
+  assert.match(baseBtn, /width:\s*100%/, 'кнопка «Купить» не на всю ширину');
+  assert.match(baseBtn, /margin-top:\s*auto/, 'кнопка не прижата к низу карточки');
+
+  // От 640px карточка горизонтальная — прежний порядок и цена с кнопкой в строке
+  const wide = css.slice(css.indexOf('@media (min-width: 640px)'));
+  const wideFoot = (wide.match(/\.book-card__foot\s*\{[^}]*\}/) || [''])[0];
+  assert.match(wideFoot, /display:\s*flex/, 'на широком экране низ карточки не собран обратно');
+  assert.match(wideFoot, /flex-direction:\s*row/, 'на широком экране цена и кнопка должны идти в строку');
+  const wideTitle = (wide.match(/\.book-card__title\s*\{[^}]*\}/) || [''])[0];
+  assert.match(wideTitle, /order:\s*0/, 'на широком экране порядок блоков не сброшен');
+  const wideBtn = (wide.match(/\.add-btn\s*\{[^}]*\}/) || [''])[0];
+  assert.match(wideBtn, /order:\s*0/, 'на широком экране кнопка осталась последней по order');
+  assert.match(wideBtn, /width:\s*auto/, 'на широком экране кнопка не должна растягиваться');
+});
+
 test('обе версии: каждая кнопка панели связана с существующей панелью', () => {
   // Ловит расхождение разметки: кнопка с data-open-panel="X" без [data-panel="X"]
   // в браузере «молчит», хотя обработчик в shop.js исправен

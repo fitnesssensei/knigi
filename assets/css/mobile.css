@@ -88,32 +88,35 @@ section[id], footer[id] { scroll-margin-top: 132px; }
 .filter-btn svg { width: 14px; height: 14px; }
 .filter-btn__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--violet); }
 
-/* ---------- Карточки: горизонтальные ---------- */
+/* ---------- Карточки: по две в строку, обложка сверху ---------- */
 
-.grid { display: grid; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
 
 .book-card {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 14px;
-  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 16px;
   border-bottom: 1px solid var(--line);
 }
 
-.book-card__media { margin: 0; }
-.book-card .cover { aspect-ratio: 3 / 4; }
+.book-card__media { margin-bottom: 10px; }
 .book-card .cover > * { display: none; }
 .book-card .price--old { display: none; }
-.book-card__body { gap: 4px; }
-.book-card__author { font-size: 10px; }
-.book-card__title { font-size: 1.06rem; line-height: 1.2; }
-.book-card__meta { font-size: 11.5px; }
-.book-card__foot { gap: 8px; padding-top: 10px; }
+.book-card__body { gap: 3px; }
+
+/* Под фото одна колонка: цена → название → автор → год/сохранность, под ними — «Купить».
+   display: contents «распаковывает» низ карточки: цена и кнопка становятся
+   элементами колонки, поэтому цену можно поднять над названием через order */
+.book-card__foot { display: contents; }
+.book-card__price-box { order: 1; margin-bottom: 6px; }
+.book-card__title { order: 2; font-size: 0.98rem; line-height: 1.24; }
+.book-card__author { order: 3; font-size: 9.5px; letter-spacing: 0.05em; }
+.book-card__meta { order: 4; margin-bottom: 10px; font-size: 10.5px; }
 .book-card__tag { display: none; }
-.book-card__fav { top: 3px; right: 3px; width: 26px; height: 26px; }
+.book-card__fav { top: 4px; right: 4px; width: 26px; height: 26px; }
 .book-card__fav svg { width: 13px; height: 13px; }
-.price { font-size: 1.02rem; }
-.add-btn { padding: 6px 9px; font-size: 11.5px; }
+.price { font-size: 1.05rem; }
+.add-btn { order: 5; margin-top: auto; width: 100%; justify-content: center; padding: 9px 8px; font-size: 12px; }
 .add-btn svg { width: 13px; height: 13px; }
 
 /* ---------- О магазине и подписка ---------- */
@@ -327,5 +330,25 @@ body { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   .shell { padding: 0 24px; }
   /* Возвращаем вертикальные отступы строки поиска после переопределения .shell */
   .header__search { padding: 10px 24px 12px; }
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  .grid { gap: 0 24px; }
+
+  /* От 640px места хватает на горизонтальную карточку: обложка слева, текст справа */
+  .book-card {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px 0;
+  }
+  .book-card__media { margin-bottom: 0; }
+  .book-card .cover { aspect-ratio: 3 / 4; }
+  .book-card__body { gap: 4px; }
+  /* Возвращаем привычный порядок: автор, название, цена и кнопка в одной строке */
+  .book-card__foot { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 8px; padding-top: 10px; }
+  .book-card__price-box { order: 0; margin-bottom: 0; }
+  .book-card__title { order: 0; font-size: 1.06rem; line-height: 1.2; }
+  .book-card__author { order: 0; font-size: 10px; letter-spacing: 0.06em; }
+  .book-card__meta { order: 0; margin-bottom: 0; font-size: 11.5px; }
+  .book-card__fav { top: 3px; right: 3px; }
+  .price { font-size: 1.02rem; }
+  .add-btn { order: 0; margin-top: 0; width: auto; justify-content: flex-start; padding: 6px 9px; font-size: 11.5px; }
 }

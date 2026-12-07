@@ -61,6 +61,11 @@
       .replace(/"/g, '&quot;');
   }
 
+  // Подпись кнопки добавления в корзину: до покупки — «Купить», после — «В корзине»
+  function buyLabel(added) {
+    return added ? 'В корзине' : 'Купить';
+  }
+
   function money(value) {
     return Number(value).toLocaleString('ru-RU').replace(/\u00A0/g, ' ') + ' ₽';
   }
@@ -259,7 +264,7 @@
             '<button class="add-btn' + (added ? ' is-added' : '') + '" type="button" ' +
               'data-add="' + esc(book.id) + '" aria-label="' +
               (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' +
-              icons.bag + '<span class="add-btn__text">' + (added ? 'В корзине' : 'В корзину') + '</span>' +
+              icons.bag + '<span class="add-btn__text">' + buyLabel(added) + '</span>' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -344,7 +349,7 @@
             '<button class="add-btn' + (added ? ' is-added' : '') + '" type="button" ' +
               'data-add="' + esc(book.id) + '" aria-label="' +
               (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' +
-              icons.bag + '<span class="add-btn__text">' + (added ? 'В корзине' : 'В корзину') + '</span>' +
+              icons.bag + '<span class="add-btn__text">' + buyLabel(added) + '</span>' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -483,7 +488,7 @@
             '<button class="btn btn--primary' + (added ? ' is-added' : '') + '" type="button" ' +
               'data-add="' + esc(book.id) + '" aria-label="' +
               (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + esc(book.title) + '">' + icons.bag +
-              '<span data-add-label>' + (added ? 'В корзине' : 'В корзину') + '</span></button>' +
+              '<span data-add-label>' + buyLabel(added) + '</span></button>' +
             '<button class="fav-btn" type="button" data-fav="' + esc(book.id) + '" ' +
               'aria-pressed="' + fav + '">' + icons.heart +
               '<span data-fav-label>' + (fav ? 'В избранном' : 'В избранное') + '</span></button>' +
@@ -506,9 +511,9 @@
       btn.classList.toggle('is-added', added);
       btn.setAttribute('aria-label', (added ? 'Убрать из корзины: ' : 'Добавить в корзину: ') + book.title);
       var shortLabel = btn.querySelector('.add-btn__text');
-      if (shortLabel) shortLabel.textContent = added ? 'В корзине' : 'В корзину';
+      if (shortLabel) shortLabel.textContent = buyLabel(added);
       var label = btn.querySelector('[data-add-label]');
-      if (label) label.textContent = added ? 'В корзине' : 'В корзину';
+      if (label) label.textContent = buyLabel(added);
     });
 
     document.querySelectorAll('[data-fav="' + id + '"]').forEach(function (btn) {
