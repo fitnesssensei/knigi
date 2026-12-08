@@ -52,6 +52,18 @@ test('карточка: есть автор, название, цена и кн�
   assert.ok(!card.includes('В корзину'), 'у кнопки осталась старая подпись «В корзину»');
 });
 
+test('карточка: без строки года и сохранности под фото', () => {
+  // Год и сохранность остались только в модалке книги и в корзине,
+  // из карточки каталога строку убрали — она перегружала низ карточки
+  const env = createCatalogEnv();
+  const html = env.nodes['[data-catalog]'][0].innerHTML;
+
+  assert.ok(!html.includes('book-card__meta'), 'в карточке осталась строка «год · сохранность»');
+  DATA.books.forEach((book) => {
+    assert.ok(!html.includes(book.condition), 'в карточке осталась сохранность: ' + book.condition);
+  });
+});
+
 test('каталог: при загрузке рендерятся все книги и счётчик', () => {
   const env = createCatalogEnv();
   assert.strictEqual(renderedIds(env).length, DATA.books.length);

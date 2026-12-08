@@ -247,11 +247,12 @@ select { border-radius: var(--radius); }
 .book-card__fav[aria-pressed="true"] svg { fill: currentColor; }
 
 .book-card__body { display: flex; flex: 1; flex-direction: column; gap: 5px; }
-.book-card__author { font-size: 11px; letter-spacing: 0.06em; color: var(--muted); }
-.book-card__title { font-family: var(--font-serif); font-size: 1.18rem; font-weight: 500; line-height: 1.24; }
+/* Автор, название и цена крупнее: карточку читают с телефона и планшета.
+   Автор идёт тем же размером, что и название, — различаются цветом и трекингом */
+.book-card__author { font-size: 1.3rem; letter-spacing: 0.06em; color: var(--muted); }
+.book-card__title { font-family: var(--font-serif); font-size: 1.3rem; font-weight: 500; line-height: 1.24; }
 .book-card__title button { text-align: left; transition: color 0.2s var(--ease); }
 .book-card__title button:hover { color: var(--violet); }
-.book-card__meta { font-size: 12px; color: var(--muted); }
 
 .book-card__foot {
   display: flex;
@@ -262,7 +263,8 @@ select { border-radius: var(--radius); }
   padding-top: 14px;
 }
 
-.price { font-family: var(--font-serif); font-size: 1.2rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+/* Цена — цветом акцента: её видно первым делом в карточке */
+.price { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 500; line-height: 1; white-space: nowrap; color: var(--violet); }
 .price--old { margin-left: 6px; font-family: var(--font-sans); font-size: 11px; color: var(--muted); text-decoration: line-through; }
 
 .add-btn {

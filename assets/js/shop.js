@@ -255,7 +255,6 @@
           '<h3 class="book-card__title">' +
             '<button type="button" data-open-book="' + esc(book.id) + '">' + esc(book.title) + '</button>' +
           '</h3>' +
-          '<p class="book-card__meta">' + esc(book.year) + ' · ' + esc(book.condition) + '</p>' +
           '<div class="book-card__foot">' +
             '<p class="book-card__price-box">' +
               '<span class="price">' + money(book.price) + '</span>' +

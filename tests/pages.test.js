@@ -323,11 +323,10 @@ test('мобильная: под фото цена, название, автор
       orderOf('book-card__price-box'),
       orderOf('book-card__title'),
       orderOf('book-card__author'),
-      orderOf('book-card__meta'),
       orderOf('add-btn'),
     ],
-    [1, 2, 3, 4, 5],
-    'порядок под фото должен быть: цена → название → автор → год/сохранность → кнопка'
+    [1, 2, 3, 4],
+    'порядок под фото должен быть: цена → название → автор → кнопка'
   );
 
   // Кнопка — последняя, на всю ширину карточки
@@ -345,6 +344,89 @@ test('мобильная: под фото цена, название, автор
   const wideBtn = (wide.match(/\.add-btn\s*\{[^}]*\}/) || [''])[0];
   assert.match(wideBtn, /order:\s*0/, 'на широком экране кнопка осталась последней по order');
   assert.match(wideBtn, /width:\s*auto/, 'на широком экране кнопка не должна растягиваться');
+});
+
+test('мобильная: меню из бургера открывается на весь экран', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  // Панель меню должна занимать всю площадь экрана, а не узкую колонку справа
+  const menu = (css.match(/\.drawer--menu\s*\{[^}]*\}/) || [''])[0];
+  assert.ok(menu, 'нет правила .drawer--menu');
+  assert.match(menu, /width:\s*100%/, 'меню осталось узкой колонкой');
+  assert.match(menu, /height:\s*100%/, 'меню не растянуто по высоте');
+  assert.match(menu, /max-height:\s*none/, 'осталось ограничение высоты шторки');
+  assert.match(menu, /left:\s*0/, 'панель не прижата к левому краю');
+  assert.match(menu, /right:\s*0/, 'панель не прижата к правому краю');
+  assert.match(menu, /border-radius:\s*0/, 'у полноэкранного меню остались скругления');
+  assert.ok(!/width:\s*min\(\s*\d+px/.test(menu), 'меню всё ещё ужато до min(300px, 84vw)');
+
+  // Нижний бар (z-index 75) не должен просвечивать поверх пунктов меню
+  const menuZ = Number((menu.match(/z-index:\s*(\d+)/) || [])[1]);
+  const tabbarZ = Number((css.match(/\.tabbar\s*\{[^}]*z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(menuZ > tabbarZ, 'меню должно быть выше нижнего бара: ' + menuZ + ' vs ' + tabbarZ);
+
+  // Последние пункты и «Вход» не должны прятаться под вырезом экрана
+  assert.match(
+    css,
+    /\.drawer--menu \.drawer__body\s*\{[^}]*env\(safe-area-inset-bottom\)/,
+    'низ полноэкранного меню не учитывает safe-area'
+  );
+});
+
+test('карточка: цена, название и автор крупнее, строки года нет', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+  const base = fs.readFileSync(path.join(ROOT, 'assets/css/base.css'), 'utf8');
+  const wide = css.slice(css.indexOf('@media (min-width: 640px)'));
+
+  // Достаёт font-size из первого правила с нужным селектором
+  const size = (source, selector) => {
+    const rule = (source.match(new RegExp(selector + '\\s*\\{[^}]*\\}')) || [''])[0];
+    const match = rule.match(/font-size:\s*([\d.]+)(rem|px)/);
+    return match ? { value: Number(match[1]), unit: match[2] } : null;
+  };
+
+  // Проверяет, что шрифт не мельче ожидаемого и в тех же единицах
+  const atLeast = (source, selector, want) => {
+    const got = size(source, selector);
+    assert.ok(got, selector + ': нет font-size');
+    assert.strictEqual(got.unit, want.unit, selector + ': ожидались ' + want.unit);
+    assert.ok(
+      got.value >= want.value,
+      selector + ': ' + got.value + got.unit + ' меньше ' + want.value + want.unit
+    );
+  };
+
+  // Телефон: цена, название и автор читаются без прищура
+  atLeast(css, '\\.price', { value: 1.25, unit: 'rem' });
+  atLeast(css, '\\.book-card__title', { value: 1.1, unit: 'rem' });
+
+  // От 640px карточка не должна снова мельчать
+  atLeast(wide, '\\.price', { value: 1.1, unit: 'rem' });
+  atLeast(wide, '\\.book-card__title', { value: 1.15, unit: 'rem' });
+
+  // Настольная версия: цена и название крупнее прежних
+  atLeast(base, '\\.price', { value: 1.3, unit: 'rem' });
+  atLeast(base, '\\.book-card__title', { value: 1.25, unit: 'rem' });
+
+  // Автор идёт тем же размером, что и название — во всех трёх наборах правил
+  const sameSize = (source, one, two) => {
+    assert.deepStrictEqual(
+      size(source, one),
+      size(source, two),
+      one + ' и ' + two + ': размеры шрифта расходятся'
+    );
+  };
+  sameSize(css, '\\.book-card__author', '\\.book-card__title');
+  sameSize(wide, '\\.book-card__author', '\\.book-card__title');
+  sameSize(base, '\\.book-card__author', '\\.book-card__title');
+
+  // Цена выделена цветом акцента, а не обычным цветом текста
+  const priceRule = (base.match(/\.price\s*\{[^}]*\}/) || [''])[0];
+  assert.match(priceRule, /color:\s*var\(--violet\)/, 'цена не выделена цветом');
+
+  // Строка «год · сохранность» удалена из карточки — правил в CSS быть не должно
+  assert.ok(!css.includes('.book-card__meta'), 'в mobile.css осталось мёртвое правило .book-card__meta');
+  assert.ok(!base.includes('.book-card__meta'), 'в base.css осталось мёртвое правило .book-card__meta');
 });
 
 test('обе версии: каждая кнопка панели связана с существующей панелью', () => {
