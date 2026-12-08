@@ -441,3 +441,62 @@ test('обе версии: каждая кнопка панели связана
   }
 });
 
+test('обе версии: облачко подсказок подключено и полно', () => {
+  // Подсказки одни на обе версии (shared/hints.html): затемнение, подсветка,
+  // облачко со стрелкой и кнопками. Тексты шагов и адреса целей — в shop.js.
+  for (const page of ['desktop.html', 'mobile.html']) {
+    const html = pageHtml(page);
+
+    assert.ok(html.includes('data-hints'), page + ': нет подсказок');
+    assert.ok(html.includes('data-hints-scrim') || html.includes('data-close-hints'), page + ': нет затемнения подсказок');
+    assert.ok(html.includes('data-hints-spot'), page + ': нет подсветки элемента');
+    assert.ok(html.includes('data-hints-bubble'), page + ': нет облачка');
+    assert.ok(html.includes('data-hints-arrow'), page + ': нет стрелки облачка');
+    assert.ok(html.includes('role="dialog"'), page + ': облачко без role="dialog"');
+    assert.ok(html.includes('aria-labelledby="hints-title"'), page + ': заголовок облачка не связан');
+    assert.ok(html.includes('id="hints-title"'), page + ': нет заголовка подсказок');
+    assert.ok(html.includes('data-hints-counter'), page + ': нет счётчика шага');
+    assert.ok(html.includes('data-hints-text'), page + ': нет текста шага');
+    assert.ok(html.includes('data-hints-dots'), page + ': нет точек-индикаторов');
+    assert.ok(html.includes('data-hints-next'), page + ': нет кнопки «Дальше»');
+    assert.ok(html.includes('data-hints-skip'), page + ': нет кнопки «Пропустить»');
+  }
+});
+
+test('обе версии: окно подсказок лежит поверх панелей, но ниже тостов', () => {
+  // Слои: оверлей 60 → шторки 70 → нижний бар 75 → меню 76 → модалка 80 →
+  // подсказки 85 → тосты 90. Если подсказки уйдут под шторку, их не увидят.
+  const base = fs.readFileSync(path.join(ROOT, 'assets/css/base.css'), 'utf8');
+  const rule = (base.match(/\.hints\s*\{[^}]*\}/) || [''])[0];
+  const zIndex = Number((rule.match(/z-index:\s*(\d+)/) || [])[1]);
+
+  assert.ok(zIndex > 80, 'подсказки должны быть выше модалки (80), сейчас ' + zIndex);
+  assert.ok(zIndex < 90, 'подсказки не должны перекрывать тосты (90), сейчас ' + zIndex);
+  assert.match(rule, /position:\s*fixed/, 'окно подсказок не фиксировано на экране');
+});
+
+test('обе версии: подсказки — облачко с подсветкой, без окна по центру', () => {
+  // Подсказка привязана к месту: затемнение с «вырезом» (spot) и облачко
+  // со стрелкой. Окна по центру экрана (hints__panel) быть не должно.
+  const base = fs.readFileSync(path.join(ROOT, 'assets/css/base.css'), 'utf8');
+
+  const spot = (base.match(/\.hints__spot\s*\{[^}]*\}/) || [''])[0];
+  assert.match(spot, /box-shadow:\s*0 0 0 9999px/, 'затемнение не вырезает элемент');
+  assert.match(spot, /outline:\s*2px solid var\(--violet\)/, 'элемент не обведён рамкой');
+
+  const bubble = (base.match(/\.hints__bubble\s*\{[^}]*\}/) || [''])[0];
+  assert.match(bubble, /position:\s*absolute/, 'облачко не позиционируется у элемента');
+  assert.match(bubble, /width:\s*min\(320px/, 'у облачка нет ограничения ширины');
+
+  assert.match(base, /\.hints__arrow\s*\{[^}]*rotate\(45deg\)/, 'у облачка нет стрелки');
+  assert.ok(!base.includes('.hints__panel'), 'в base.css осталось окно по центру .hints__panel');
+});
+
+test('мобильная: в облачке подсказок крупные кнопки', () => {
+  // На телефоне кнопки облачка — не меньше 44px, иначе в них трудно попасть
+  const css = fs.readFileSync(path.join(ROOT, 'assets/css/mobile.css'), 'utf8');
+
+  assert.match(css, /\.hints__actions \.btn \{[^}]*min-height:\s*44px/, 'кнопки облачка мелкие для пальца');
+  assert.match(css, /\.hints__bubble \{[^}]*padding/, 'на телефоне не заданы отступы облачка');
+});
+

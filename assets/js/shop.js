@@ -13,7 +13,9 @@
   var PRICE_MAX = 150000;
   var STORAGE = {
     cart: 'gory-knig:cart:v1',
-    favs: 'gory-knig:favs:v1'
+    favs: 'gory-knig:favs:v1',
+    // Флаг «подсказки при первом входе уже показали»
+    hints: 'gory-knig:hints:v1'
   };
 
   var byId = {};
@@ -30,6 +32,9 @@
     favs: readJSON(STORAGE.favs, []),
     checkout: false,
     lastFocus: null,
+    // Подсказки при первом входе: текущий шаг, список шагов и элемент,
+    // на который вернём фокус после закрытия окна
+    hints: { index: 0, steps: [], lastFocus: null },
     order: null
   };
 
@@ -50,6 +55,24 @@
       window.localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {
       /* приватный режим — просто не сохраняем */
+    }
+  }
+
+  // Флаг «уже показали»: в localStorage лежит строка '1', отсутствие ключа
+  // означает «ещё не видел». Отдельно от readJSON: там ждём массив.
+  function readFlag(key) {
+    try {
+      return window.localStorage.getItem(key) === '1';
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function writeFlag(key) {
+    try {
+      window.localStorage.setItem(key, '1');
+    } catch (error) {
+      /* приватный режим — просто не запоминаем, окно покажется снова */
     }
   }
 
@@ -541,6 +564,290 @@
     }, 2600);
   }
 
+  /* ---------- Подсказки при первом входе ---------- */
+
+  // Зазор между подсветкой и облачком и минимальный отступ от края экрана
+  var HINTS_GAP = 12;
+  var HINTS_MARGIN = 12;
+
+  // Шаги подсказок. Каждый шаг привязан к элементу страницы: подсветка
+  // обводит его, облачко выходит из него стрелкой. Адреса разные для версий:
+  // на мобильной фильтры в нижней панели, а избранное и корзина — в нижнем
+  // меню; на настольной фильтры в колонке слева, счётчики в шапке справа.
+  // Признак мобильной версии — панель меню из бургера (есть только там).
+  function hintsSteps() {
+    var mobile = Boolean(document.querySelector('[data-panel="menu"]'));
+
+    if (mobile) {
+      return [
+        {
+          target: '[data-open-panel="menu"]',
+          title: 'Меню разделов',
+          text: 'Кнопка-бургер открывает меню на весь экран: рубрики, авторы, уценённые книги и вход.'
+        },
+        {
+          target: '[data-search]',
+          title: 'Поиск',
+          text: 'Ищем по автору, названию и году: каталог фильтруется сразу, как только вы начали печатать.'
+        },
+        {
+          target: '[data-filter-button]',
+          title: 'Фильтры',
+          text: 'Сохранность, цена, редкости и сортировка — в этой кнопке.'
+        },
+        {
+          target: '.book-card',
+          title: 'Карточка книги',
+          text: 'Нажмите на обложку — откроются год издания, сохранность и описание. Сердечко отложит книгу в избранное.'
+        },
+        {
+          target: '.tabbar',
+          title: 'Избранное и корзина',
+          text: '«Купить» кладёт книгу в корзину. Счётчики в нижнем меню показывают, сколько уже отложено.'
+        }
+      ];
+    }
+
+    return [
+      {
+        target: '.book-card',
+        title: 'Карточка книги',
+        text: 'Нажмите на обложку — откроются год издания, сохранность и описание. Сердечко отложит книгу в избранное.'
+      },
+      {
+        target: '[data-search]',
+        title: 'Поиск',
+        text: 'Ищем по автору, названию и году прямо из шапки: каталог фильтруется по мере ввода.'
+      },
+      {
+        target: '.catalog__side',
+        title: 'Фильтры',
+        text: 'Разделы с числом книг, сохранность, цена и редкости — в этой колонке.'
+      },
+      {
+        target: '.tools',
+        title: 'Избранное и корзина',
+        text: '«Купить» кладёт книгу в корзину. Счётчики рядом с иконками показывают, сколько уже отложено.'
+      }
+    ];
+  }
+
+  function hintsNode() {
+    return document.querySelector('[data-hints]');
+  }
+
+  // Открыто ли окно подсказок (нужно блокировке прокрутки и Escape)
+  function hintsOpen() {
+    var node = hintsNode();
+    return Boolean(node && node.classList.contains('is-open'));
+  }
+
+  // Заполняет окно текущим шагом: счётчик, заголовок, текст, точки, подпись кнопки
+  function renderHints() {
+    var node = hintsNode();
+    var steps = state.hints.steps;
+    if (!node || !steps.length) return;
+
+    var index = state.hints.index;
+    var step = steps[index];
+    var last = index === steps.length - 1;
+
+    var counter = node.querySelector('[data-hints-counter]');
+    if (counter) counter.textContent = 'Шаг ' + (index + 1) + ' из ' + steps.length;
+
+    var title = node.querySelector('[data-hints-title]');
+    if (title) title.textContent = step.title;
+
+    var text = node.querySelector('[data-hints-text]');
+    if (text) text.textContent = step.text;
+
+    // Точки-индикаторы: по одной на шаг, активная — текущая
+    var dots = node.querySelector('[data-hints-dots]');
+    if (dots) {
+      dots.innerHTML = steps.map(function (item, i) {
+        return '<span class="hints__dot' + (i === index ? ' is-active' : '') + '"></span>';
+      }).join('');
+    }
+
+    // На последнем шаге кнопка просит просто закрыть окно
+    var next = node.querySelector('[data-hints-next]');
+    if (next) next.textContent = last ? 'Понятно' : 'Дальше';
+
+    // Подсветка и облачко встают вокруг элемента, к которому привязан шаг
+    placeHints(step);
+  }
+
+  // Прокручивает страницу к цели шага, чтобы подсветка не осталась за экраном.
+  // В base.css включён плавный скролл, а для замера нужен мгновенный — просим явно.
+  function scrollHintsTarget(target) {
+    if (!target || typeof target.getBoundingClientRect !== 'function') return;
+    if (typeof window.scrollTo !== 'function') return;
+
+    var docEl = document.documentElement || {};
+    var rect = target.getBoundingClientRect();
+    var viewportH = window.innerHeight || docEl.clientHeight || 0;
+
+    // Цель уже видна целиком — страницу не дёргаем
+    if (!viewportH || (rect.top >= 0 && rect.bottom <= viewportH)) return;
+
+    var offset = window.pageYOffset || docEl.scrollTop || 0;
+    var top = offset + rect.top - (viewportH - rect.height) / 2;
+    if (top < 0) top = 0;
+
+    try {
+      window.scrollTo({ top: top, behavior: 'instant' });
+    } catch (error) {
+      window.scrollTo(0, top);
+    }
+  }
+
+  // Ставит подсветку на элемент шага, облачко — рядом с ним, стрелку — на цель.
+  // Если элемента нет или окружение не умеет измерять (тестовый DOM),
+  // облачко просто показывается сверху по центру.
+  function placeHints(step) {
+    var node = hintsNode();
+    if (!node || !step) return;
+
+    var spot = node.querySelector('[data-hints-spot]');
+    var bubble = node.querySelector('[data-hints-bubble]');
+    var arrow = node.querySelector('[data-hints-arrow]');
+    var target = document.querySelector(step.target);
+
+    if (!target || typeof target.getBoundingClientRect !== 'function') {
+      if (spot) spot.setAttribute('style', 'display: none');
+      if (bubble) bubble.setAttribute('style', 'top: 24px; left: 50%; transform: translateX(-50%)');
+      return;
+    }
+
+    scrollHintsTarget(target);
+
+    var rect = target.getBoundingClientRect();
+    // Рамка чуть больше элемента, чтобы подсветка не липла к содержимому
+    var pad = 6;
+    if (spot) {
+      spot.setAttribute('style', 'display: block' +
+        '; top: ' + Math.round(rect.top - pad) + 'px' +
+        '; left: ' + Math.round(rect.left - pad) + 'px' +
+        '; width: ' + Math.round(rect.width + pad * 2) + 'px' +
+        '; height: ' + Math.round(rect.height + pad * 2) + 'px');
+    }
+
+    if (!bubble) return;
+
+    var docEl = document.documentElement || {};
+    var viewportW = window.innerWidth || docEl.clientWidth || 0;
+    var viewportH = window.innerHeight || docEl.clientHeight || 0;
+    var bubbleW = bubble.offsetWidth || 0;
+    var bubbleH = bubble.offsetHeight || 0;
+
+    // Сколько места есть под целью и над ней
+    var spaceBelow = viewportH ? viewportH - rect.bottom - HINTS_GAP : 0;
+    var spaceAbove = viewportH ? rect.top - HINTS_GAP : 0;
+
+    // Ставим туда, где облачко влезает; если не влезает никуда — туда, где места больше
+    var placeBelow = !viewportH || spaceBelow >= bubbleH || spaceBelow >= spaceAbove;
+    var bubbleTop = placeBelow ? rect.bottom + HINTS_GAP : rect.top - HINTS_GAP - bubbleH;
+
+    // По горизонтали — по центру цели, но не выезжая за края экрана
+    var center = rect.left + rect.width / 2;
+    var bubbleLeft = center - bubbleW / 2;
+    if (bubbleLeft < HINTS_MARGIN) bubbleLeft = HINTS_MARGIN;
+    if (viewportW && bubbleLeft + bubbleW > viewportW - HINTS_MARGIN) {
+      bubbleLeft = viewportW - HINTS_MARGIN - bubbleW;
+    }
+
+    // Высокая цель (карточка книги, колонка фильтров): облачко прижимаем
+    // к краю экрана, иначе кнопки «Дальше»/«Пропустить» окажутся за кадром
+    if (viewportH && bubbleH) {
+      var maxTop = viewportH - bubbleH - HINTS_MARGIN;
+      if (bubbleTop > maxTop) bubbleTop = maxTop;
+      if (bubbleTop < HINTS_MARGIN) bubbleTop = HINTS_MARGIN;
+    }
+
+    bubble.setAttribute('style', 'top: ' + Math.round(bubbleTop) + 'px' +
+      '; left: ' + Math.round(bubbleLeft) + 'px');
+
+    // Стрелка смотрит на цель: сверху или снизу от облачка — смотря где она.
+    // При наезде облачка на цель ориентируемся по центрам.
+    if (arrow) {
+      var arrowLeft = center - bubbleLeft;
+      var min = 22;
+      var max = (bubbleW || 0) - 22;
+      if (arrowLeft < min) arrowLeft = min;
+      if (max > min && arrowLeft > max) arrowLeft = max;
+
+      var arrowAtTop = (rect.top + rect.height / 2) < (bubbleTop + bubbleH / 2);
+
+      arrow.setAttribute('style', 'left: ' + Math.round(arrowLeft) + 'px');
+      arrow.classList.toggle('is-top', arrowAtTop);
+      arrow.classList.toggle('is-bottom', !arrowAtTop);
+    }
+  }
+
+  // Пересчёт положения при повороте телефона и изменении размеров окна
+  function onHintsReflow() {
+    if (!hintsOpen()) return;
+    placeHints(state.hints.steps[state.hints.index]);
+  }
+
+  function openHints() {
+    var node = hintsNode();
+    if (!node) return;
+
+    // На всякий случай закрываем панели и модалку: подсказки — поверх всего
+    closePanels(true);
+    state.hints.steps = hintsSteps();
+    state.hints.index = 0;
+    state.hints.lastFocus = document.activeElement;
+
+    // Сначала показываем контейнер, потом считаем место: у скрытого
+    // (display: none) облачка offsetWidth/offsetHeight равны нулю,
+    // и посадить его рядом с целью было бы не по чему
+    node.classList.add('is-open');
+    node.setAttribute('aria-hidden', 'false');
+    lockBody();
+
+    renderHints();
+
+    // Поворот телефона и ресайз окна — облачко переезжает вместе с целью
+    window.addEventListener('resize', onHintsReflow);
+
+    var next = node.querySelector('[data-hints-next]');
+    if (next) {
+      try { next.focus({ preventScroll: true }); } catch (error) { next.focus(); }
+    }
+  }
+
+  // «Дальше»: следующий шаг, а на последнем — закрытие окна
+  function nextHint() {
+    if (state.hints.index >= state.hints.steps.length - 1) {
+      closeHints();
+      return;
+    }
+    state.hints.index += 1;
+    renderHints();
+  }
+
+  // Закрывает окно и запоминает показ: второй раз подсказки не появятся
+  function closeHints() {
+    var node = hintsNode();
+    if (!node || !node.classList.contains('is-open')) return;
+
+    node.classList.remove('is-open');
+    node.setAttribute('aria-hidden', 'true');
+    writeFlag(STORAGE.hints);
+
+    state.hints.steps = [];
+    state.hints.index = 0;
+    unlockBody();
+
+    var last = state.hints.lastFocus;
+    state.hints.lastFocus = null;
+    if (last && document.contains(last)) {
+      try { last.focus({ preventScroll: true }); } catch (error) { last.focus(); }
+    }
+  }
+
   /* ---------- Панели, модальное окно, блокировка прокрутки ---------- */
 
   function lockBody() {
@@ -548,7 +855,10 @@
   }
 
   function unlockBody() {
-    if (!document.querySelector('[data-panel].is-open') && !document.querySelector('.modal.is-open')) {
+    // Окно подсказок тоже держит прокрутку: пока оно открыто, body остаётся заблокированным
+    if (!document.querySelector('[data-panel].is-open') &&
+        !document.querySelector('.modal.is-open') &&
+        !hintsOpen()) {
       document.body.classList.remove('is-locked');
     }
   }
@@ -825,6 +1135,16 @@
     action = target.closest('[data-close-modal]');
     if (action) { closeBookModal(); return; }
 
+    // Подсказки при первом входе: «Дальше» листает шаги,
+    // «Пропустить» и клик по затемнению закрывают окно
+    action = target.closest('[data-hints-next]');
+    if (action) { nextHint(); return; }
+
+    if (target.closest('[data-hints-skip]') || target.closest('[data-close-hints]')) {
+      closeHints();
+      return;
+    }
+
     action = target.closest('[data-menu-categories]');
     if (action) { toggleMenuCategories(action); return; }
 
@@ -980,11 +1300,20 @@
 
   function onKeydown(event) {
     if (event.key === 'Escape') {
+      // Подсказки лежат выше модалки и панелей — закрываем их первыми
+      if (hintsOpen()) { closeHints(); return; }
       if (document.querySelector('.modal.is-open')) { closeBookModal(); return; }
       if (document.querySelector('[data-panel].is-open')) { closePanels(); return; }
     }
 
     if (event.key !== 'Tab') return;
+
+    // Фокус держим в облачке: за затемнением остаются кнопки страницы
+    if (hintsOpen()) {
+      var bubble = document.querySelector('[data-hints-bubble]');
+      if (bubble) trapFocus(bubble, event);
+      return;
+    }
 
     var modal = document.querySelector('.modal.is-open');
     if (modal) { trapFocus(modal, event); return; }
@@ -1025,6 +1354,23 @@
     update();
   }
 
+  // Первый вход на сайт: показываем подсказки один раз.
+  // Флаг в localStorage ставится при закрытии окна — повторно не покажем.
+  // Для проверки флаг можно обойти: mobile.html?hints=1
+  function initHints() {
+    var node = hintsNode();
+    if (!node) return;
+    if (!hintsForced() && readFlag(STORAGE.hints)) return;
+    openHints();
+  }
+
+  // Принудительный показ подсказок для проверки: параметр ?hints=1 в адресе
+  function hintsForced() {
+    var location = window.location || {};
+    var search = location.search || '';
+    return /(^|[?&])hints=1(&|$)/.test(search);
+  }
+
   function init() {
     renderBadges();
     renderCatalog();
@@ -1032,6 +1378,7 @@
     renderFavorites();
     initReveal();
     initHeader();
+    initHints();
 
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
