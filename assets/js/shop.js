@@ -17,7 +17,9 @@
     // Флаг «подсказки при первом входе уже показали»
     hints: 'gory-knig:hints:v1',
     // Кто вошёл в профиль: имя и email. Пароль не храним никогда
-    user: 'gory-knig:user:v1'
+    user: 'gory-knig:user:v1',
+    // Флаг «плашку про куки уже закрыли»: показываем её один раз
+    cookies: 'gory-knig:cookies:v1'
   };
 
   var byId = {};
@@ -99,11 +101,14 @@
     }
   }
 
+  // Возвращает true, если флаг удалось записать: в приватном режиме запоминать
+  // негде, и вызывающий должен честно сказать об этом (плашка вернётся).
   function writeFlag(key) {
     try {
       window.localStorage.setItem(key, '1');
+      return true;
     } catch (error) {
-      /* приватный режим — просто не запоминаем, окно покажется снова */
+      return false;
     }
   }
 
@@ -647,6 +652,80 @@
     toast('Вы вышли из профиля');
   }
 
+  /* ---------- Плашка про куки ---------- */
+
+  // Плашка живёт на обеих версиях страниц (shared/cookies.html).
+  // Показываем её, пока в localStorage нет флага согласия: закрыл — не мешаем.
+  function cookiesNode() {
+    return document.querySelector('[data-cookies]');
+  }
+
+  function renderCookies() {
+    var node = cookiesNode();
+    if (!node) return;
+    var accepted = readFlag(STORAGE.cookies);
+    node.classList.toggle('is-open', !accepted);
+    node.setAttribute('aria-hidden', String(accepted));
+
+    // Запас снизу для страницы: плашка висит поверх подвала, поэтому тело
+    // получает класс, а высоту плашки (она зависит от переноса текста) меряем
+    // по факту и отдаём в CSS переменной --cookies-h.
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('is-cookies-open', !accepted);
+    }
+    if (!accepted && document.body && document.body.style && document.body.style.setProperty) {
+      document.body.style.setProperty('--cookies-h', node.offsetHeight + 'px');
+    }
+  }
+
+  function acceptCookies() {
+    var node = cookiesNode();
+    // Фокус мог стоять на кнопке плашки: она сейчас уедет за экран,
+    // и без переноса фокуса Tab начнётся с начала страницы
+    var focusInside = Boolean(node && document.activeElement &&
+      typeof node.contains === 'function' && node.contains(document.activeElement));
+
+    if (!writeFlag(STORAGE.cookies)) {
+      // Приватный режим: запомнить выбор негде — говорим правду, плашка остаётся
+      toast('Не получилось запомнить выбор — плашка появится снова');
+      return;
+    }
+
+    if (focusInside) {
+      var logo = document.querySelector('.logo');
+      if (logo && typeof logo.focus === 'function') {
+        try { logo.focus({ preventScroll: true }); } catch (error) { logo.focus(); }
+      }
+    }
+
+    renderCookies();
+    toast('Хорошо, плашку больше не показываем');
+  }
+
+  // «Подробнее» — окно с перечнем того, что сайт держит в браузере.
+  // Рекламных и аналитических куки у витрины нет, поэтому список короткий
+  // и совпадает с ключами STORAGE: врать про «партнёров» не нужно.
+  function cookiesInfoMarkup() {
+    return '<h2 class="book-detail__title" id="modal-title">Куки и память браузера</h2>' +
+        '<p class="book-detail__desc">Сайт не ставит рекламных и аналитических куки и ничего ' +
+          'не отправляет на сервер: серверной части у магазина нет. Всё, что нужно для ' +
+          'работы, лежит в localStorage этого браузера.</p>' +
+        '<dl class="specs">' +
+          specMarkup('Корзина', 'gory-knig:cart:v1') +
+          specMarkup('Избранное', 'gory-knig:favs:v1') +
+          specMarkup('Вход', 'gory-knig:user:v1 — имя и почта, пароль не хранится') +
+          specMarkup('Подсказки', 'gory-knig:hints:v1 — что окно уже показали') +
+          specMarkup('Согласие', 'gory-knig:cookies:v1 — что плашку закрыли') +
+        '</dl>' +
+        '<p class="book-detail__note">' + icons.check +
+          'Очистка данных сайта в браузере стирает всё перечисленное: корзина, избранное ' +
+          'и вход начнутся заново.</p>';
+  }
+
+  function openCookiesInfo() {
+    openModal(cookiesInfoMarkup());
+  }
+
   /* ---------- Подробности о книге ---------- */
 
   function specMarkup(term, value) {
@@ -663,7 +742,7 @@
             (book.tag ? '<span class="pill pill--accent">' + esc(book.tag) + '</span>' : '') +
             '<span class="pill">' + esc(book.category) + '</span>' +
           '</div>' +
-          '<h2 class="book-detail__title" id="book-detail-title">' + esc(book.title) + '</h2>' +
+          '<h2 class="book-detail__title" id="modal-title">' + esc(book.title) + '</h2>' +
           '<p class="book-detail__author">' + esc(book.author) + '</p>' +
           '<p class="book-detail__desc">' + esc(book.desc) + '</p>' +
           '<dl class="specs">' +
@@ -1105,15 +1184,16 @@
     button.setAttribute('aria-expanded', String(open));
   }
 
-  function openBook(id) {
-    var book = byId[id];
+  // Общее открытие модалки: карточка книги и окно про куки пользуются одним
+  // окном разметки (shared/modal.html). Если модалки на странице нет — молчим.
+  function openModal(markup) {
     var modal = document.querySelector('[data-modal]');
     var content = document.querySelector('[data-modal-content]');
-    if (!book || !modal || !content) return;
+    if (!modal || !content) return;
 
     closePanels(true);
     state.lastFocus = document.activeElement;
-    content.innerHTML = bookDetailMarkup(book);
+    content.innerHTML = markup;
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     lockBody();
@@ -1124,6 +1204,12 @@
         try { closeBtn.focus({ preventScroll: true }); } catch (error) { closeBtn.focus(); }
       }, 140);
     }
+  }
+
+  function openBook(id) {
+    var book = byId[id];
+    if (!book) return;
+    openModal(bookDetailMarkup(book));
   }
 
   function closeBookModal() {
@@ -1318,6 +1404,12 @@
     }
 
     if (target.closest('[data-profile-logout]')) { logoutProfile(); return; }
+
+    // Плашка про куки: «Принять» запоминает согласие, «Подробнее» открывает
+    // окно с перечнем того, что сайт держит в браузере
+    if (target.closest('[data-cookies-accept]')) { acceptCookies(); return; }
+
+    if (target.closest('[data-cookies-more]')) { openCookiesInfo(); return; }
 
     action = target.closest('[data-close-modal]');
     if (action) { closeBookModal(); return; }
@@ -1570,6 +1662,7 @@
     renderCart();
     renderFavorites();
     renderProfile();
+    renderCookies();
     initReveal();
     initHeader();
     initHints();
