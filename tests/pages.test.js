@@ -99,6 +99,8 @@ test('мобильная: бургер-меню с разделами и жан�
   ['Новинки', 'Рубрики', 'Авторы', 'Уценённые книги', 'Скупка', 'Вход'].forEach((label) => {
     assert.ok(menu.includes(label), 'в меню нет пункта «' + label + '»');
   });
+  // «Вход» — не заглушка: открывает ту же шторку, что «Профиль» в нижнем меню
+  assert.ok(menu.includes('data-open-panel="profile"'), '«Вход» в меню не открывает шторку профиля');
   assert.ok(!menu.includes('Бэстселлеры'), 'остался старый пункт «Бэстселлеры»');
   assert.ok(!menu.includes('Новые книги'), 'остался старый пункт «Новые книги»');
   assert.ok(!menu.includes('href='), 'пункты меню пока пустые — ссылок быть не должно');
@@ -191,14 +193,39 @@ test('мобильная: нижнее меню оживлено, в насто�
   const labels = Array.from(mobile.matchAll(/class="tabbar__label">([^<]+)</g), (m) => m[1]);
   assert.deepStrictEqual(labels, ['Главная', 'Избранные', 'Корзина', 'Профиль'], 'подписи кнопок не совпадают');
 
-  // «Профиль» пока заглушка: действий в баре ровно два — избранное и корзина
+  // Действия в баре: избранное, корзина и профиль — других кнопок с панелями нет.
+  // Порядок важен: «Главная» — ссылка, дальше три шторки в порядке подписей.
   const barStart = mobile.indexOf('<nav class="tabbar"');
   const bar = mobile.slice(barStart, mobile.indexOf('</nav>', barStart));
-  const actions = bar.match(/data-open-panel="/g) || [];
-  assert.strictEqual(actions.length, 2, 'действия должны быть только у «Избранные» и «Корзина»');
+  const actions = Array.from(bar.matchAll(/data-open-panel="([^"]+)"/g), (m) => m[1]);
+  assert.deepStrictEqual(actions, ['favorites', 'cart', 'profile'], 'неверный набор действий в баре');
+  // Подпись «Профиля» обновляет renderProfile(): после входа туда попадает имя
+  assert.ok(bar.includes('data-profile-label'), 'у «Профиля» нет подписи для скринридера');
 
   // В настольной версии нижнего меню быть не должно
   assert.ok(!desktop.includes('class="tabbar"'), 'нижнее меню попало в настольную версию');
+});
+
+test('мобильная: шторка входа и регистрации подключена, в настольной её нет', () => {
+  const mobile = pageHtml('mobile.html');
+  const desktop = pageHtml('desktop.html');
+
+  // Панель одна на страницу: openPanel берёт первую, вторая «молчала» бы
+  assert.strictEqual(mobile.split('data-panel="profile"').length - 1, 1, 'шторка профиля должна быть одна');
+  assert.ok(mobile.includes('data-profile-body'), 'у шторки нет тела для формы');
+  assert.ok(mobile.includes('aria-label="Вход и регистрация"'), 'у шторки нет подписи для скринридера');
+  assert.ok(mobile.includes('data-close-panel'), 'из шторки нельзя выйти кнопкой закрытия');
+
+  // Обе точки входа ведут в одну шторку: кнопка бара и пункт меню
+  assert.strictEqual(
+    (mobile.match(/data-open-panel="profile"/g) || []).length,
+    2,
+    'вход в профиль должен быть из нижнего меню и из меню разделов'
+  );
+
+  // На настольной версии кнопки входа нет — и шторка не нужна
+  assert.ok(!desktop.includes('data-panel="profile"'), 'шторка профиля попала в настольную версию');
+  assert.ok(!desktop.includes('data-open-panel="profile"'), 'в настольной появился вход в профиль');
 });
 
 test('мобильная: нижнее меню не перекрывает контент и тосты', () => {

@@ -15,7 +15,9 @@
     cart: 'gory-knig:cart:v1',
     favs: 'gory-knig:favs:v1',
     // Флаг «подсказки при первом входе уже показали»
-    hints: 'gory-knig:hints:v1'
+    hints: 'gory-knig:hints:v1',
+    // Кто вошёл в профиль: имя и email. Пароль не храним никогда
+    user: 'gory-knig:user:v1'
   };
 
   var byId = {};
@@ -31,6 +33,9 @@
     cart: readJSON(STORAGE.cart, []),
     favs: readJSON(STORAGE.favs, []),
     checkout: false,
+    // Профиль: кто вошёл (null — никто) и открытая вкладка формы
+    user: readUser(),
+    profileTab: 'login',
     lastFocus: null,
     // Подсказки при первом входе: текущий шаг, список шагов и элемент,
     // на который вернём фокус после закрытия окна
@@ -53,6 +58,32 @@
   function saveJSON(key, value) {
     try {
       window.localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      /* приватный режим — просто не сохраняем */
+    }
+  }
+
+  // Профиль хранится объектом, а не массивом, поэтому readJSON тут не подходит.
+  // Читаем аккуратно: испорченная запись должна вернуть «никто не вошёл»,
+  // а не уронить весь скрипт на старте.
+  function readUser() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE.user);
+      var value = raw ? JSON.parse(raw) : null;
+      if (!value || typeof value !== 'object' || !value.email) return null;
+      return { name: String(value.name || ''), email: String(value.email) };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveUser(user) {
+    try {
+      if (user) {
+        window.localStorage.setItem(STORAGE.user, JSON.stringify(user));
+      } else if (typeof window.localStorage.removeItem === 'function') {
+        window.localStorage.removeItem(STORAGE.user);
+      }
     } catch (error) {
       /* приватный режим — просто не сохраняем */
     }
@@ -476,6 +507,146 @@
         'мы придержим его за вами на 24 часа.</p>';
   }
 
+  /* ---------- Вход и регистрация ---------- */
+
+  // Вкладки одна на обе формы: «Вход» — почта и пароль, «Регистрация» — ещё
+  // имя, телефон и согласие. Открытая вкладка живёт в state.profileTab.
+  function profileTabsMarkup() {
+    var login = state.profileTab !== 'register';
+    return '<div class="profile__tabs" role="tablist" aria-label="Вход или регистрация">' +
+        '<button class="profile__tab' + (login ? ' is-active' : '') + '" type="button" role="tab" ' +
+          'aria-selected="' + login + '" data-profile-tab="login">Вход</button>' +
+        '<button class="profile__tab' + (login ? '' : ' is-active') + '" type="button" role="tab" ' +
+          'aria-selected="' + !login + '" data-profile-tab="register">Регистрация</button>' +
+      '</div>';
+  }
+
+  function profileLoginMarkup() {
+    return '<form class="profile" data-profile-form="login" novalidate>' +
+        '<label class="field"><span>Email</span>' +
+          '<input name="email" type="email" autocomplete="email" placeholder="anna@mail.ru" required></label>' +
+        '<label class="field"><span>Пароль</span>' +
+          '<input name="password" type="password" autocomplete="current-password" ' +
+            'placeholder="Не меньше 6 символов" required></label>' +
+        '<button class="btn btn--primary btn--block" type="submit">Войти</button>' +
+        '<button class="link-btn" type="button" data-profile-forgot>Забыли пароль?</button>' +
+        '<p class="profile__note">Сайт демонстрационный: пароль никуда не отправляется и не сохраняется. ' +
+          'Избранное и корзина остаются в этом браузере.</p>' +
+      '</form>';
+  }
+
+  function profileRegisterMarkup() {
+    return '<form class="profile" data-profile-form="register" novalidate>' +
+        '<label class="field"><span>Как вас зовут</span>' +
+          '<input name="name" type="text" autocomplete="name" placeholder="Анна" required></label>' +
+        '<label class="field"><span>Email</span>' +
+          '<input name="email" type="email" autocomplete="email" placeholder="anna@mail.ru" required></label>' +
+        '<label class="field"><span>Телефон</span>' +
+          '<input name="phone" type="tel" autocomplete="tel" placeholder="+7 900 000-00-00"></label>' +
+        '<label class="field"><span>Пароль</span>' +
+          '<input name="password" type="password" autocomplete="new-password" ' +
+            'placeholder="Не меньше 6 символов" required></label>' +
+        '<label class="check"><input type="checkbox" name="agree" required>' +
+          'Согласен с условиями обработки персональных данных</label>' +
+        '<button class="btn btn--primary btn--block" type="submit">Создать аккаунт</button>' +
+        '<p class="profile__note">Аккаунт нужен, чтобы избранное и заказы были при вас. ' +
+          'Пароль не сохраняем: на демонстрационном сайте вход без проверки.</p>' +
+      '</form>';
+  }
+
+  function profileFormMarkup() {
+    return profileTabsMarkup() +
+      (state.profileTab === 'register' ? profileRegisterMarkup() : profileLoginMarkup());
+  }
+
+  function profileWelcomeMarkup(user) {
+    var hello = user.name ? 'Здравствуйте, ' + esc(user.name) : 'Здравствуйте';
+    return '<div class="profile-done">' +
+        '<div class="profile-done__mark">' + icons.check + '</div>' +
+        '<p class="profile-done__hello">' + hello + '</p>' +
+        '<p class="small">Вы вошли как ' + esc(user.email) + '. Избранное и корзина хранятся ' +
+          'в этом браузере и никуда не отправляются.</p>' +
+        '<button class="btn btn--primary btn--block" type="button" data-goto-catalog>Перейти в каталог</button>' +
+        '<button class="btn btn--ghost btn--block" type="button" data-profile-logout>Выйти</button>' +
+      '</div>';
+  }
+
+  function renderProfile() {
+    var body = document.querySelector('[data-profile-body]');
+    if (!body) return;
+
+    body.innerHTML = state.user ? profileWelcomeMarkup(state.user) : profileFormMarkup();
+    body.scrollTop = 0;
+
+    // Подпись кнопки нижнего меню: скринридер скажет, кто вошёл.
+    // Остальные входы («Вход» в меню разделов) сохраняют своё имя.
+    var label = state.user
+      ? 'Профиль: ' + (state.user.name || state.user.email)
+      : 'Профиль';
+    document.querySelectorAll('[data-profile-label]').forEach(function (node) {
+      node.setAttribute('aria-label', label);
+    });
+  }
+
+  // Проверка полей — те же правила, что в форме заказа: обёртка .field
+  // получает класс is-invalid, фокус уходит в первое неверное поле.
+  function submitProfile(form) {
+    var mode = form.getAttribute('data-profile-form') === 'register' ? 'register' : 'login';
+    var fields = form.elements || {};
+    var name = fields.name;
+    var email = fields.email;
+    var password = fields.password;
+    var agree = fields.agree;
+    var invalid = [];
+
+    if (form.querySelectorAll) {
+      form.querySelectorAll('.field, .check').forEach(function (field) {
+        field.classList.remove('is-invalid');
+      });
+    }
+
+    if (mode === 'register' && (!name || name.value.trim().length < 2)) invalid.push(name);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim())) invalid.push(email);
+    if (!password || password.value.length < 6) invalid.push(password);
+    if (mode === 'register' && agree && !agree.checked) invalid.push(agree);
+
+    invalid.forEach(function (input) {
+      if (!input || !input.closest) return;
+      var field = input.closest('.field') || input.closest('.check');
+      if (field) field.classList.add('is-invalid');
+    });
+
+    if (invalid.length) {
+      if (invalid[0] && invalid[0].focus) invalid[0].focus();
+      toast(mode === 'register' ? 'Проверьте поля регистрации' : 'Проверьте email и пароль');
+      return;
+    }
+
+    // Сервера нет, поэтому «вход» — это запись имени и почты в браузере.
+    // При регистрации имя спрашиваем, при входе берём из прежней записи,
+    // если почта совпала. Пароль не сохраняем нигде.
+    var previous = readUser();
+    var sameEmail = previous && previous.email === email.value.trim();
+    state.user = {
+      name: mode === 'register' ? name.value.trim() : (sameEmail ? previous.name : ''),
+      email: email.value.trim()
+    };
+
+    saveUser(state.user);
+    renderProfile();
+    toast(mode === 'register'
+      ? 'Аккаунт создан — ' + state.user.email
+      : 'Вы вошли как ' + state.user.email);
+  }
+
+  function logoutProfile() {
+    state.user = null;
+    state.profileTab = 'login';
+    saveUser(null);
+    renderProfile();
+    toast('Вы вышли из профиля');
+  }
+
   /* ---------- Подробности о книге ---------- */
 
   function specMarkup(term, value) {
@@ -897,6 +1068,7 @@
       renderCart();
     }
     if (name === 'favorites') renderFavorites();
+    if (name === 'profile') renderProfile();
 
     panel.classList.add('is-open');
     panel.setAttribute('aria-hidden', 'false');
@@ -1132,6 +1304,21 @@
     action = target.closest('[data-close-panel]');
     if (action) { closePanels(); return; }
 
+    // Вход и регистрация: переключение вкладок, «Забыли пароль?» и выход
+    action = target.closest('[data-profile-tab]');
+    if (action) {
+      state.profileTab = action.dataset.profileTab === 'register' ? 'register' : 'login';
+      renderProfile();
+      return;
+    }
+
+    if (target.closest('[data-profile-forgot]')) {
+      toast('Напишите на books@gory-knig.ru — поможем войти');
+      return;
+    }
+
+    if (target.closest('[data-profile-logout]')) { logoutProfile(); return; }
+
     action = target.closest('[data-close-modal]');
     if (action) { closeBookModal(); return; }
 
@@ -1293,6 +1480,12 @@
       return;
     }
 
+    if (form.matches('[data-profile-form]')) {
+      event.preventDefault();
+      submitProfile(form);
+      return;
+    }
+
     if (!form.matches('[data-checkout-form]')) return;
     event.preventDefault();
     submitCheckout(form);
@@ -1376,6 +1569,7 @@
     renderCatalog();
     renderCart();
     renderFavorites();
+    renderProfile();
     initReveal();
     initHeader();
     initHints();

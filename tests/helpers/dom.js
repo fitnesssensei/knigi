@@ -110,6 +110,7 @@ function createSandbox(options = {}) {
     localStorage: {
       getItem: (key) => (store.has(key) ? store.get(key) : null),
       setItem: (key, value) => { store.set(key, String(value)); },
+      removeItem: (key) => { store.delete(key); },
     },
     // Размер «окна» браузера: нужен проверкам посадки подсказок у элементов.
     // По умолчанию 0 — код считает, что измерить нечем, и не двигает облачко.
